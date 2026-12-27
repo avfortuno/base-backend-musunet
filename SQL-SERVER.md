@@ -1,5 +1,7 @@
 # DatabaseConnection · migración desde Oracle
 
+Los cambios de esquema se aplican con `npm run db`, que registra migraciones versionadas en `app.migraciones` con checksum, orden, transacción por archivo y reejecución segura; ver [docs/OPERATIONS.md](docs/OPERATIONS.md). Los scripts nuevos (`010_auth.sql`, `020_audit.sql`, `030_admin.sql`) usan SP parametrizados, restricciones únicas, transacciones y `sp_getapplock` para reglas concurrentes.
+
 La implementación vive en src/util/db.ts. La instancia se crea en src/index.ts y se inyecta en cada controller. El pool se comparte y cada operación obtiene su propio Request. Los métodos conservan la intención de la biblioteca anterior. Cambian las firmas de entrada, los tipos del driver y el tratamiento de errores. Los paquetes PL/SQL propios de cada negocio deben reescribirse en T-SQL.
 
 | Operación | Uso en SQL Server |
@@ -55,3 +57,37 @@ await db.executeDeleteRecords('app.items','id',12)
 ```
 
 Usa tx en todas las operaciones de la transacción, en secuencia. La librería propaga errores técnicos al middleware. Un rechazo funcional de un SP se devuelve como respuesta 422 y necesita una excepción explícita para provocar rollback. Para archivos grandes divide las filas en lotes. El borrado completo usa dos veces el nombre de tabla como confirmación programática y debe reservarse para tareas administrativas.
+
+### Abortar una transacción ante un rechazo funcional
+
+Este ejemplo inserta un ítem y renombra otro para mostrar qué ocurre con la primera escritura. Si ambas operaciones tienen éxito, se conservan los dos cambios. Para un simple cambio de nombre, omite la inserción.
+
+`transaction` confirma solo si el callback resuelve. Si un SP devuelve un rechazo funcional (`status` 422 con `msg` y `result.outBinds`), devolverlo normalmente confirma las escrituras anteriores. Para revertir la operación compuesta, lanza explícitamente el rechazo, guarda la respuesta original y devuélvela fuera de la transacción.
+
+```ts
+import type { Resp } from '../models/resp.ts'
+
+// Dentro de un controller
+async renombrar(id: number, nombre: string): Promise<Resp> {
+  let rechazo: Resp | undefined
+  try {
+    return await this.db.transaction(async (tx) => {
+      await tx.executeInsert('app.items', { nombre })
+      const resultado = await tx.executeNonReaderSP('app.items_renombrar', {
+        id,
+        nombre,
+      })
+      if (resultado.status === 422) {
+        rechazo = resultado
+        throw resultado
+      }
+      return resultado
+    })
+  } catch (error) {
+    if (rechazo && error === rechazo) return rechazo
+    throw error
+  }
+}
+```
+
+El `catch` externo solo reconoce la identidad del rechazo capturado y devuelve el mismo objeto 422 con `msg` y `outBinds` intactos. Cualquier error técnico del SP o del driver no coincide con `rechazo` y se propaga al middleware de errores, que responde 500 con referencia de diagnóstico. Un fallo de rollback tampoco se oculta: la librería rechaza con un `AggregateError` que contiene la causa original y el error de rollback. No conviertas errores desconocidos en 422 ni decidas por el texto de `msg`; usa `status` o las salidas del SP.

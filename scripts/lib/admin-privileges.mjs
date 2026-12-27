@@ -1,0 +1,18 @@
+export const ADMIN_PRIVILEGES = [
+  'POST /api/admin/usuarios/table',
+  'POST /api/admin/usuarios/crear',
+  'POST /api/admin/usuarios/obtener',
+  'PUT /api/admin/usuarios/actualizar',
+  'DELETE /api/admin/usuarios/eliminar',
+  'POST /api/admin/usuarios/asignar-roles',
+  'POST /api/admin/roles/table',
+  'POST /api/admin/roles/crear',
+  'POST /api/admin/roles/obtener',
+  'PUT /api/admin/roles/actualizar',
+  'DELETE /api/admin/roles/eliminar',
+  'POST /api/admin/identidades/table',
+  'POST /api/admin/identidades/crear',
+  'POST /api/admin/identidades/obtener',
+  'PUT /api/admin/identidades/actualizar',
+  'DELETE /api/admin/identidades/eliminar',
+]

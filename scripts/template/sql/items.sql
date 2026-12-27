@@ -1,3 +1,5 @@
+-- Privilegios requeridos para este módulo (no se conceden automáticamente):
+-- POST /api/items/table, POST /api/items/crear, POST /api/items/obtener, PUT /api/items/actualizar, DELETE /api/items/eliminar
 IF OBJECT_ID(N'app.items',N'U') IS NULL
 CREATE TABLE app.items (
  id int IDENTITY(1,1) PRIMARY KEY,
